@@ -1,0 +1,33 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap');
+
+/* Kolory i rozmiar ustawia skrypt z ustawień widżetu */
+:root { --acc: #6BFF8A; --bg: rgba(8, 10, 8, 0.55); --size: 18px; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+
+.chat {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  border-left: 2px solid var(--acc);
+  font-family: 'Barlow Semi Condensed', sans-serif;
+  color: #F2F4EF;
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.85);
+  padding: 8px 12px 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: var(--size);
+  line-height: 1.3;
+}
+.msg { max-width: 100%; padding: 1px 0; word-wrap: break-word; animation: inL .4s cubic-bezier(.2,.9,.2,1) both; }
+.badge { height: calc(var(--size) * .85); vertical-align: -2px; margin-right: 4px; }
+.user { font-weight: 700; margin-right: 8px; }
+.text { font-weight: 500; }
+.emote { height: calc(var(--size) * 1.35); vertical-align: middle; margin: -4px 1px; }
+
+@keyframes inL { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
