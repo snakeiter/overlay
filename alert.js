@@ -4,6 +4,7 @@
   const queue = [];
   let busy = false;
   let stage, snd;
+  let loadedAt = 0;
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -18,10 +19,10 @@
     root.appendChild(snd);
   }
 
-  function enqueue(tip) {
+  function enqueue(tip, silent) {
     const amount = Number(tip.amount) || 0;
     if (amount < (Number(fd.minAmount) || 0)) return;
-    queue.push({ name: tip.name || 'Anonim', amount, message: tip.message || '' });
+    queue.push({ name: tip.name || 'Anonim', amount, message: tip.message || '', silent: !!silent });
     if (!busy) next();
   }
 
@@ -57,7 +58,7 @@
     stage.appendChild(el);
     countUp(el.querySelector('.amount'), tip.amount);
 
-    if (fd.sound) {
+    if (fd.sound && !tip.silent) {
       snd.src = fd.sound;
       snd.volume = Math.min(1, Math.max(0, Number(fd.volume) || 0));
       snd.currentTime = 0;
@@ -76,15 +77,21 @@
     if (fd.accent) r.setProperty('--acc', fd.accent);
     if (fd.bgOpacity != null) r.setProperty('--bg', `rgba(8, 10, 8, ${fd.bgOpacity})`);
     build();
+    loadedAt = Date.now();
+    // Podgląd przy przeładowaniu: bez dźwięku, żeby zmiana sceny w OBS niczego nie odtwarzała
     if (fd.demo === 'yes') {
-      enqueue({ name: 'widz_01', amount: 25, message: 'za Gothica, czekam na drugą część materiału' });
+      enqueue({ name: 'widz_01', amount: 25, message: 'za Gothica, czekam na drugą część materiału' }, true);
     }
   }
 
   function onEventReceived(obj) {
     const l = obj.detail.listener;
     const ev = obj.detail.event || {};
-    if (l === 'tip-latest') enqueue(ev);
+    // Zdarzenie wpłaty tuż po wczytaniu to powtórka starej wpłaty (przeładowanie źródła), nie nowa
+    if (l === 'tip-latest') {
+      if (Date.now() - loadedAt < 3000) return;
+      enqueue(ev);
+    }
     if (l === 'widget-button' && ev.field === 'testAlert') {
       enqueue({ name: 'widz_test', amount: 20, message: 'testowa wiadomość do alertu' });
     }
