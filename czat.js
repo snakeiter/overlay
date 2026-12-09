@@ -76,7 +76,7 @@
     fd = obj.detail.fieldData || {};
     const r = document.documentElement.style;
     if (fd.accent) r.setProperty('--acc', fd.accent);
-    // Krycie podkładu ustawione na stałe w czat.css (0.72), żeby pasowało do nagłówka z widgetapp
+    // Krycie podkładu ustawione na stałe w czat.css (0.67), żeby pasowało do nagłówka z widgetapp
     if (fd.fontSize) r.setProperty('--size', `${fd.fontSize}px`);
     ignored = String(fd.ignoredUsers || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
     chatEl();

@@ -1,7 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap');
 
 /* Kolory i rozmiar ustawia skrypt z ustawień widżetu */
-:root { --acc: #6BFF8A; --bg: rgba(8, 10, 8, 0.72); --size: 18px; }
+:root { --acc: #6BFF8A; --bg: rgba(8, 10, 8, 0.67); --size: 18px; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
