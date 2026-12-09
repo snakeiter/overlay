@@ -3,7 +3,7 @@
 const STORE_KEY = 'snkitrTopWeek';
 
 // Nicki do usunięcia z topki (np. testowe wpłaty). Małe litery.
-const REMOVE = ['astronomer', 'lambert'];
+const REMOVE = ['astronomer', 'lambert', 'gazingi', 'fielding'];
 
 // W edytorze StreamElements (testy przez Emulate) nic nie zapisujemy na stałe
 const IN_EDITOR = (() => {
@@ -139,43 +139,44 @@ function ensureWeek() {
   if (week.week !== id) week = { week: id, tips: {} };
 }
 
-// Czy ta wpłata jest już zapisana (ten sam nick i kwota w odstępie 45 s)?
-function known(name, amount, ts) {
-  const n = String(name).toLowerCase();
-  return Object.values(week.tips).some((t) =>
-    String(t.n).toLowerCase() === n && Number(t.a) === Number(amount) && t.t && Math.abs(t.t - ts) < 45000);
-}
-
-// Wpłata prosto ze zdarzenia — główne źródło topki
-function recordTip(name, amount) {
-  ensureWeek();
-  const ts = Date.now();
-  if (known(name, amount, ts)) return false;
-  week.tips[`ev|${String(name).toLowerCase()}|${amount}|${Math.round(ts / 10000)}`] = { n: name, a: Number(amount) || 0, t: ts };
-  return true;
-}
-
-// Uzupełnienie z listy ostatnich wpłat StreamElements (np. gdy widżet był wyłączony)
+// ZAPIS topki = wyłącznie wpłaty z listy StreamElements (tip-recent).
+// Każda ma unikalny klucz nick|kwota|czas z serwera, więc tej samej wpłaty
+// nie da się zapisać dwa razy, niezależnie od liczby kopii widżetu.
 function mergeRecent(recent) {
   ensureWeek();
   const from = weekStart(new Date()).getTime();
   let changed = false;
   (recent || []).forEach((t) => {
-    if (!t || !t.name) return;
+    if (!t || !t.name || !t.createdAt) return;
     const ts = new Date(t.createdAt).getTime();
     if (!ts || ts < from) return;
     const key = `${String(t.name).toLowerCase()}|${t.amount}|${t.createdAt}`;
-    if (week.tips[key] || known(t.name, t.amount, ts)) return;
+    if (week.tips[key]) return;
     week.tips[key] = { n: t.name, a: Number(t.amount) || 0, t: ts };
     changed = true;
   });
   return changed;
 }
 
+// Wpłaty z bieżącej sesji, których StreamElements jeszcze nie wpisał do listy:
+// tylko w pamięci, do pokazania na żywo. Nigdy nie trafiają do zapisu.
+let pending = [];
+function addPending(name, amount) {
+  const n = String(name).toLowerCase();
+  if (pending.some((p) => p.n.toLowerCase() === n && p.a === amount && Date.now() - p.t < 30000)) return;
+  pending.push({ n: name, a: amount, t: Date.now() });
+}
+function confirmed(p) {
+  const n = String(p.n).toLowerCase();
+  return Object.values(week.tips).some((t) =>
+    String(t.n).toLowerCase() === n && Number(t.a) === Number(p.a) && Math.abs(t.t - p.t) < 10 * 60000);
+}
+
+// Czyszczenie zapisu: stare wpisy dopisywane ze zdarzeń (mogły się dublować) i nicki z REMOVE
 function purge() {
   let removed = false;
   Object.keys(week.tips).forEach((k) => {
-    if (REMOVE.includes(String(week.tips[k].n).toLowerCase())) { delete week.tips[k]; removed = true; }
+    if (k.startsWith('ev|') || REMOVE.includes(String(week.tips[k].n).toLowerCase())) { delete week.tips[k]; removed = true; }
   });
   return removed;
 }
@@ -183,22 +184,24 @@ function purge() {
 function totals() {
   const sum = {};
   const add = (name, amount) => {
+    if (REMOVE.includes(String(name).toLowerCase())) return;
     const k = String(name).toLowerCase();
     if (!sum[k]) sum[k] = { name, amount: 0 };
     sum[k].amount += amount;
   };
-  Object.values(week.tips).forEach((t) => { if (!REMOVE.includes(String(t.n).toLowerCase())) add(t.n, t.a); });
+  Object.values(week.tips).forEach((t) => add(t.n, t.a));
+  pending = pending.filter((p) => !confirmed(p));
+  pending.forEach((p) => add(p.n, p.a));
 
   // Ręczne wpisy z ustawień, np. wpłaty z poprzedniego serwisu: "nick:70, nick2:50"
   String(fd.manualTop || '').split(',').forEach((pair) => {
     const i = pair.lastIndexOf(':');
     if (i < 1) return;
     const name = pair.slice(0, i).trim();
-    const amount = Number(pair.slice(i + 1).replace(',', '.').trim());
+    const amount = Number(pair.slice(i + 1).trim());
     if (name && amount > 0) add(name, amount);
   });
 
-  // Gdy nic nie ma, pokaż chociaż najlepszego darczyńcę tygodnia według StreamElements
   if (!Object.keys(sum).length && weeklyTop && weeklyTop.name && Number(weeklyTop.amount) > 0) {
     add(weeklyTop.name, Number(weeklyTop.amount));
   }
@@ -214,8 +217,7 @@ function renderList(first, hitName) {
     lastTop = top;
     return;
   }
-  const same = !first && JSON.stringify(top) === JSON.stringify(lastTop);
-  if (same) return;
+  if (!first && JSON.stringify(top) === JSON.stringify(lastTop)) return;
   box.innerHTML = top.map((t, i) => `
     <div class="row${first ? ' pop' : ''}${hitName && t.name.toLowerCase() === hitName.toLowerCase() ? ' hit' : ''}"
          style="animation-delay:${first ? (0.8 + i * 0.1) : 0}s">
@@ -226,20 +228,18 @@ function renderList(first, hitName) {
   lastTop = top;
 }
 
+// Zapis: dołącza wpisy innych kopii widżetu (te same unikalne klucze), czyści, zapisuje
 function save() {
   if (fd.demo === 'yes' || IN_EDITOR) return;
   try {
     SE_API.store.get(STORE_KEY).then((stored) => {
       if (stored && stored.week === week.week && stored.tips) {
-        Object.keys(stored.tips).forEach((k) => {
-          const t = stored.tips[k];
-          if (!week.tips[k] && !(t.t && known(t.n, t.a, t.t))) week.tips[k] = t;
-        });
+        Object.keys(stored.tips).forEach((k) => { if (!week.tips[k]) week.tips[k] = stored.tips[k]; });
       }
       purge();
       SE_API.store.set(STORE_KEY, week);
       renderList(false);
-    }).catch(() => { SE_API.store.set(STORE_KEY, week); });
+    }).catch(() => {});
   } catch (e) {}
 }
 
@@ -308,7 +308,7 @@ function onSessionUpdate(obj) {
   if (data['tip-weekly-top-donator']) weeklyTop = data['tip-weekly-top-donator'];
   renderGoal(false);
 
-  // Nowa wpłata? Licznik/suma wpłat się zmieniły (albo zmieniła się ostatnia wpłata)
+  // Nowa wpłata? Licznik/suma wpłat się zmieniły
   const latest = data['tip-latest'];
   const m = marker(data);
   const latestKey = latest ? `${latest.name}|${latest.amount}` : '';
@@ -316,13 +316,11 @@ function onSessionUpdate(obj) {
   if (m !== null) tipMarker = m;
   lastLatestKey = latestKey || lastLatestKey;
 
-  let changed = mergeRecent(data['tip-recent']);
   const isTest = Date.now() - lastMockAt < 2000
     || (lastMock && latest && lastMock.n === String(latest.name).toLowerCase() && Number(lastMock.a) === Number(latest.amount) && Date.now() - lastMockAt < 15000);
-  if (isNew && !isTest && latest && latest.name && Number(latest.amount) > 0) {
-    if (recordTip(latest.name, Number(latest.amount))) changed = true;
-  }
-  if (changed) save();
+  if (isNew && !isTest && latest && latest.name && Number(latest.amount) > 0) addPending(latest.name, Number(latest.amount));
+
+  if (mergeRecent(data['tip-recent'])) save();
   lastTop = [];
   renderList(false, latest && latest.name);
 }
@@ -354,16 +352,12 @@ function onEventReceived(obj) {
     if (ev.isMock || ev.isTest || ev.mock || IN_EDITOR) {
       lastMockAt = Date.now();
       lastMock = { n: String(name).toLowerCase(), a: amount };
-      // jeśli aktualizacja sesji zdążyła ją zapisać, cofnij to
-      Object.keys(week.tips).forEach((k) => {
-        const t = week.tips[k];
-        if (String(t.n).toLowerCase() === lastMock.n && Number(t.a) === amount && t.t && Date.now() - t.t < 10000) delete week.tips[k];
-      });
-      showTip(name, amount); // Emulate: tylko na ekranie, bez zapisu
+      pending = pending.filter((p) => !(String(p.n).toLowerCase() === lastMock.n && p.a === amount && Date.now() - p.t < 10000));
+      showTip(name, amount); // test: tylko na ekranie
     } else {
       if (Date.now() - lastSessionAt > 3000) goalAmount += amount;
       renderGoal(false);
-      if (recordTip(name, amount)) save();
+      addPending(name, amount);
       lastTop = [];
       renderList(false, name);
     }
@@ -373,6 +367,7 @@ function onEventReceived(obj) {
   if (ev.field === 'testTip') showTip('widz_test', 25);
   if (ev.field === 'resetWeek') {
     week = { week: weekId(new Date()), tips: {} };
+    pending = [];
     try { SE_API.store.set(STORE_KEY, week); } catch (e) {}
     renderList(true);
   }
