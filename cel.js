@@ -1,6 +1,20 @@
 // Snkitr — cel + top tygodnia (wczytywany przez widżet StreamElements z GitHuba)
 (function () {
 const STORE_KEY = 'snkitrTopWeek';
+
+// Nicki do usunięcia z topki (np. testowe wpłaty). Małe litery.
+const REMOVE = ['astronomer', 'lambert'];
+
+// W edytorze StreamElements (testy przez Emulate) nic nie zapisujemy na stałe
+const IN_EDITOR = (() => {
+  try {
+    const where = [location.href, document.referrer].join(' ');
+    if (/\/editor/i.test(where)) return true;
+  } catch (e) {}
+  try { return window.top !== window && /\/editor/i.test(window.top.location.href); } catch (e) { return false; }
+})();
+let lastMockAt = 0;
+let lastMock = null;
 const SEGMENTS = 20;
 
 let fd = {};
@@ -158,6 +172,14 @@ function mergeRecent(recent) {
   return changed;
 }
 
+function purge() {
+  let removed = false;
+  Object.keys(week.tips).forEach((k) => {
+    if (REMOVE.includes(String(week.tips[k].n).toLowerCase())) { delete week.tips[k]; removed = true; }
+  });
+  return removed;
+}
+
 function totals() {
   const sum = {};
   const add = (name, amount) => {
@@ -165,7 +187,7 @@ function totals() {
     if (!sum[k]) sum[k] = { name, amount: 0 };
     sum[k].amount += amount;
   };
-  Object.values(week.tips).forEach((t) => add(t.n, t.a));
+  Object.values(week.tips).forEach((t) => { if (!REMOVE.includes(String(t.n).toLowerCase())) add(t.n, t.a); });
 
   // Ręczne wpisy z ustawień, np. wpłaty z poprzedniego serwisu: "nick:70, nick2:50"
   String(fd.manualTop || '').split(',').forEach((pair) => {
@@ -205,7 +227,7 @@ function renderList(first, hitName) {
 }
 
 function save() {
-  if (fd.demo === 'yes') return;
+  if (fd.demo === 'yes' || IN_EDITOR) return;
   try {
     SE_API.store.get(STORE_KEY).then((stored) => {
       if (stored && stored.week === week.week && stored.tips) {
@@ -214,6 +236,7 @@ function save() {
           if (!week.tips[k] && !(t.t && known(t.n, t.a, t.t))) week.tips[k] = t;
         });
       }
+      purge();
       SE_API.store.set(STORE_KEY, week);
       renderList(false);
     }).catch(() => { SE_API.store.set(STORE_KEY, week); });
@@ -268,6 +291,7 @@ function onWidgetLoad(obj) {
         Object.keys(mine).forEach((k) => { if (!week.tips[k]) week.tips[k] = mine[k]; });
       }
       mergeRecent(data['tip-recent']);
+      purge();
       save();
       renderList(false);
     }).catch(() => {});
@@ -293,7 +317,9 @@ function onSessionUpdate(obj) {
   lastLatestKey = latestKey || lastLatestKey;
 
   let changed = mergeRecent(data['tip-recent']);
-  if (isNew && latest && latest.name && Number(latest.amount) > 0) {
+  const isTest = Date.now() - lastMockAt < 2000
+    || (lastMock && latest && lastMock.n === String(latest.name).toLowerCase() && Number(lastMock.a) === Number(latest.amount) && Date.now() - lastMockAt < 15000);
+  if (isNew && !isTest && latest && latest.name && Number(latest.amount) > 0) {
     if (recordTip(latest.name, Number(latest.amount))) changed = true;
   }
   if (changed) save();
@@ -325,7 +351,14 @@ function onEventReceived(obj) {
   if (l === 'tip-latest') {
     const name = ev.name || 'Anonim';
     const amount = Number(ev.amount) || 0;
-    if (ev.isMock) {
+    if (ev.isMock || ev.isTest || ev.mock || IN_EDITOR) {
+      lastMockAt = Date.now();
+      lastMock = { n: String(name).toLowerCase(), a: amount };
+      // jeśli aktualizacja sesji zdążyła ją zapisać, cofnij to
+      Object.keys(week.tips).forEach((k) => {
+        const t = week.tips[k];
+        if (String(t.n).toLowerCase() === lastMock.n && Number(t.a) === amount && t.t && Date.now() - t.t < 10000) delete week.tips[k];
+      });
       showTip(name, amount); // Emulate: tylko na ekranie, bez zapisu
     } else {
       if (Date.now() - lastSessionAt > 3000) goalAmount += amount;
