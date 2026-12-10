@@ -5,6 +5,29 @@
   let busy = false;
   let stage, snd;
   let loadedAt = 0;
+  // Wpłaty już pokazane (wspólne dla wszystkich źródeł/scen): klucz -> czas
+  const SEEN_KEY = 'snkitr-alert-seen';
+  const SEEN_TTL = 6 * 60 * 60 * 1000;
+  let seen = {};
+
+  const tipKey = (t) => t._id || t.id || [t.name, Number(t.amount) || 0, (t.message || '').trim(), t.createdAt || ''].join('|');
+
+  function loadSeen() {
+    try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch (e) { seen = {}; }
+    try {
+      if (window.SE_API && SE_API.store) {
+        SE_API.store.get(SEEN_KEY).then((v) => { if (v && typeof v === 'object') Object.assign(seen, v.seen || v); }).catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  function markSeen(k) {
+    const now = Date.now();
+    seen[k] = now;
+    for (const x in seen) if (now - seen[x] > SEEN_TTL) delete seen[x];
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {}
+    try { if (window.SE_API && SE_API.store) SE_API.store.set(SEEN_KEY, { seen }); } catch (e) {}
+  }
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -77,6 +100,7 @@
     if (fd.accent) r.setProperty('--acc', fd.accent);
     if (fd.bgOpacity != null) r.setProperty('--bg', `rgba(8, 10, 8, ${fd.bgOpacity})`);
     build();
+    loadSeen();
     loadedAt = Date.now();
     // Podgląd przy przeładowaniu: bez dźwięku, żeby zmiana sceny w OBS niczego nie odtwarzała
     if (fd.demo === 'yes') {
@@ -89,7 +113,11 @@
     const ev = obj.detail.event || {};
     // Zdarzenie wpłaty tuż po wczytaniu to powtórka starej wpłaty (przeładowanie źródła), nie nowa
     if (l === 'tip-latest') {
-      if (Date.now() - loadedAt < 3000) return;
+      if (ev.isMock || ev.isTest) { enqueue(ev); return; }
+      const k = tipKey(ev);
+      // Powtórka po przeładowaniu źródła albo ta sama wpłata w drugiej scenie: bez dźwięku i bez alertu
+      if (Date.now() - loadedAt < 10000 || seen[k]) { markSeen(k); return; }
+      markSeen(k);
       enqueue(ev);
     }
     if (l === 'widget-button' && ev.field === 'testAlert') {
