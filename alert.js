@@ -131,9 +131,10 @@
       if (ev.isMock || ev.isTest) { enqueue(ev); return; }
       const k = tipKey(ev);
       // Powtórka po przeładowaniu źródła albo ta sama wpłata w drugiej scenie: bez dźwięku i bez alertu
+      // Ukryte źródło nic nie zapisuje, żeby nie zablokować wpłaty widocznemu alertowi
+      if (!visible) return;
       if (Date.now() - loadedAt < 10000 || seen[k]) { markSeen(k); return; }
       markSeen(k);
-      if (!visible) return;
       enqueue(ev);
     }
     if (l === 'widget-button' && ev.field === 'testAlert') {
