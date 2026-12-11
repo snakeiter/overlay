@@ -9,6 +9,19 @@
   const SEEN_KEY = 'snkitr-alert-seen';
   const SEEN_TTL = 6 * 60 * 60 * 1000;
   let seen = {};
+  let visible = true;
+
+  function setVisible(v) {
+    visible = !!v;
+    if (!visible) {
+      // Ukryte źródło: czyścimy kolejkę i wyciszamy, żeby nic nie odpaliło się po powrocie na scenę
+      queue.length = 0;
+      try { if (snd) { snd.pause(); snd.currentTime = 0; } } catch (e) {}
+    }
+  }
+  window.addEventListener('obsSourceVisibleChanged', (e) => setVisible(e.detail && e.detail.visible));
+  window.addEventListener('obsSourceActiveChanged', (e) => { if (e.detail && e.detail.active === false) setVisible(false); else if (e.detail) setVisible(true); });
+  document.addEventListener('visibilitychange', () => setVisible(document.visibilityState !== 'hidden'));
 
   const tipKey = (t) => t._id || t.id || [t.name, Number(t.amount) || 0, (t.message || '').trim(), t.createdAt || ''].join('|');
 
@@ -45,7 +58,7 @@
   function enqueue(tip, silent) {
     const amount = Number(tip.amount) || 0;
     if (amount < (Number(fd.minAmount) || 0)) return;
-    queue.push({ name: tip.name || 'Anonim', amount, message: tip.message || '', silent: !!silent });
+    queue.push({ name: tip.name || 'Anonim', amount, message: tip.message || '', silent: !!silent, at: Date.now() });
     if (!busy) next();
   }
 
@@ -60,7 +73,9 @@
   }
 
   function next() {
-    const tip = queue.shift();
+    let tip = queue.shift();
+    // Wpłata, która czekała, bo źródło było w nieaktywnej scenie (OBS wstrzymuje ukryte przeglądarki): pomijamy
+    while (tip && (Date.now() - tip.at > 15000 || !visible)) tip = queue.shift();
     if (!tip) { busy = false; return; }
     busy = true;
 
@@ -118,6 +133,7 @@
       // Powtórka po przeładowaniu źródła albo ta sama wpłata w drugiej scenie: bez dźwięku i bez alertu
       if (Date.now() - loadedAt < 10000 || seen[k]) { markSeen(k); return; }
       markSeen(k);
+      if (!visible) return;
       enqueue(ev);
     }
     if (l === 'widget-button' && ev.field === 'testAlert') {
