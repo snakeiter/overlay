@@ -1,6 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&display=swap');
 
-html, body { background: transparent; margin: 0; }
+html:not(:has(.cm-editor, .CodeMirror, .monaco-editor, textarea)) body { background: transparent; margin: 0; }
 
 .snk {
   width: 400px; height: 44px; box-sizing: border-box;
@@ -22,9 +22,12 @@ html, body { background: transparent; margin: 0; }
 .snk > :nth-child(2) * { height: 2px !important; background: #6BFF8A; border-radius: 0; margin: 0; }
 
 /* poprawki: przezroczyste tło widgetapp, zielona krawędź, pełna widoczność */
-html, body, body *:not(.snk):not(.snk *) { background: transparent !important; box-shadow: none !important; }
+/* tylko poza edytorem widgetapp (w edytorze CSS działa na całą stronę i ją psuje) */
+html:not(:has(.cm-editor, .CodeMirror, .monaco-editor, textarea)),
+html:not(:has(.cm-editor, .CodeMirror, .monaco-editor, textarea)) body,
+html:not(:has(.cm-editor, .CodeMirror, .monaco-editor, textarea)) body *:not(.snk):not(.snk *) { background: transparent !important; box-shadow: none !important; }
 .snk { border-left: 2px solid #6BFF8A !important; }
-html, body, body * { opacity: 1 !important; filter: none !important; }
+html:not(:has(.cm-editor, .CodeMirror, .monaco-editor, textarea)) body * { opacity: 1 !important; filter: none !important; }
 
 /* chowanie na pauzie (klasę ustawia muzyka.js) */
 .snk { transition: opacity .4s ease, transform .4s ease; }
