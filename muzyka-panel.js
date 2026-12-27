@@ -48,7 +48,7 @@
 
   function build() {
     document.body.innerHTML =
-      '<div class="snk hidden ' + uklad + '"><div class="bar"><i></i></div>' +
+      '<div class="snk hidden empty ' + uklad + '"><div class="bar"><i></i></div>' +
       '<div class="line"><span class="note">♪</span><span class="track"></span><span class="artist"></span></div></div>';
     el.root = document.querySelector('.snk'); el.bar = document.querySelector('.bar > i');
     el.track = document.querySelector('.track'); el.artist = document.querySelector('.artist');
@@ -76,8 +76,17 @@
 
   function render() {
     if (!el.root) return;
-    var play = now && now.playing;
+    var play = !!(now && now.playing);
+    if (play !== el.wasPlay) {
+      if (play && el.wasPlay === false) {
+        el.root.classList.add('showing');
+        clearTimeout(el.showT); el.showT = setTimeout(function () { el.root.classList.remove('showing'); }, 650);
+      }
+      el.wasPlay = play;
+    }
     el.root.classList.toggle('hidden', !play);
+    // nic nie było jeszcze grane (brak utworu): nie pokazujemy nawet paska
+    el.root.classList.toggle('empty', !now);
     if (!now) return;
     if (el.track.textContent !== now.track) el.track.textContent = now.track;
     if (el.artist.textContent !== now.artist) el.artist.textContent = now.artist;
@@ -91,7 +100,7 @@
     if (!el.root) build();
     try {
       var r = await fetch('https://api.spotify.com/v1/me/player/currently-playing', { headers: { Authorization: 'Bearer ' + t } });
-      if (r.status === 204) { now = null; }
+      if (r.status === 204) { if (now) { now.playing = false; } }
       else if (r.status === 401) { var s = load(); s.exp = 0; save(s); }
       else if (r.ok) {
         var j = await r.json();
