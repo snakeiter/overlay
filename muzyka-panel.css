@@ -28,7 +28,9 @@ html, body { background: transparent; margin: 0; overflow: hidden; }
 .artist { color: #B9BEB5; font-weight: 600; flex-shrink: 2; min-width: 40px; }
 
 /* lewa zielona krawędź: stała, nie znika, łączy krawędź czatu z paskiem */
-.edge { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: #6BFF8A; z-index: 2; }
+.edge { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: #6BFF8A; z-index: 2; transition: top .5s ease; }
+/* schowany: krawędź skraca się razem z paskiem zjeżdżającym w dół, nic nie sterczy nad paskiem */
+.snk.hidden .edge { top: 42px; }
 
 /* schowany: zostaje sam pasek na pełną długość, przyklejony do dolnej krawędzi (bez dziury nad czatem) */
 .snk.hidden .bar { transform: translateY(42px); }
