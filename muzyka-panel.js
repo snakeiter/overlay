@@ -113,5 +113,5 @@
     setInterval(render, 250);
     checkVersion(); setInterval(checkVersion, 60000);
   }
-  start();
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
