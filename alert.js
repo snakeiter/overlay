@@ -3,7 +3,11 @@
   let fd = {};
   const queue = [];
   let busy = false;
-  let stage, snd;
+  let stage, snd, tts;
+  let apiKey = '';
+  // Głos czytający wpłaty (Amazon Polly przez StreamElements): Jacek, Jan, Maja, Ewa
+  const TTS_VOICE = 'Jacek';
+  const TTS_MAX = 250;
   let loadedAt = 0;
   // Wpłaty już pokazane (wspólne dla wszystkich źródeł/scen): klucz -> czas
   const SEEN_KEY = 'snkitr-alert-seen';
@@ -16,7 +20,7 @@
     if (!visible) {
       // Ukryte źródło: czyścimy kolejkę i wyciszamy, żeby nic nie odpaliło się po powrocie na scenę
       queue.length = 0;
-      try { if (snd) { snd.pause(); snd.currentTime = 0; } } catch (e) {}
+      try { if (snd) { snd.pause(); snd.currentTime = 0; } if (tts) tts.pause(); } catch (e) {}
     }
   }
   window.addEventListener('obsSourceVisibleChanged', (e) => setVisible(e.detail && e.detail.visible));
@@ -53,6 +57,9 @@
     snd.preload = 'auto';
     root.appendChild(stage);
     root.appendChild(snd);
+    tts = document.createElement('audio');
+    tts.preload = 'auto';
+    root.appendChild(tts);
   }
 
   function enqueue(tip, silent) {
@@ -70,6 +77,36 @@
       el.textContent = `${fmt(to * (1 - Math.pow(1 - k, 3)))} ${cur}`;
       if (k < 1) requestAnimationFrame(step);
     })(t0);
+  }
+
+  function cleanForSpeech(t) {
+    return String(t || '')
+      .replace(/https?:\/\/\S+|www\.\S+/gi, 'link')
+      .replace(/(.)\1{3,}/g, '$1$1$1')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, TTS_MAX);
+  }
+
+  function sayTip(tip, vol) {
+    if (!apiKey || !tts) return;
+    const amount = Number(tip.amount || 0).toLocaleString('pl-PL', { maximumFractionDigits: 2 });
+    const msg = cleanForSpeech(tip.message);
+    const text = `${cleanForSpeech(tip.name)} przekazuje ${amount} złotych.` + (msg ? ` ${msg}` : '');
+    tts.src = 'https://api.streamelements.com/kappa/v2/speech?voice=' + encodeURIComponent(TTS_VOICE) +
+      '&text=' + encodeURIComponent(text) + '&key=' + encodeURIComponent(apiKey);
+    tts.volume = vol;
+    tts.play().catch((e) => console.error('[snkitr] tts', e));
+  }
+
+  // Następny alert dopiero, gdy głos skończy czytać (maks. 40 s)
+  function afterSpeech(cb) {
+    if (!tts || tts.paused || tts.ended) return cb();
+    let done = false;
+    const go = () => { if (!done) { done = true; cb(); } };
+    tts.addEventListener('ended', go, { once: true });
+    tts.addEventListener('error', go, { once: true });
+    setTimeout(go, 40000);
   }
 
   function next() {
@@ -96,21 +133,28 @@
     stage.appendChild(el);
     countUp(el.querySelector('.amount'), tip.amount);
 
-    if (fd.sound && !tip.silent) {
-      snd.src = fd.sound;
-      snd.volume = Math.min(1, Math.max(0, Number(fd.volume) || 0));
-      snd.currentTime = 0;
-      snd.play().catch(() => {});
+    if (!tip.silent) {
+      const vol = Math.min(1, Math.max(0, Number(fd.volume) || 0.5));
+      const speak = () => sayTip(tip, vol);
+      if (fd.sound) {
+        snd.src = fd.sound;
+        snd.volume = vol;
+        snd.currentTime = 0;
+        snd.onended = speak;
+        snd.onerror = speak;
+        snd.play().catch(speak);
+      } else speak();
     }
 
     setTimeout(() => {
       el.classList.add('out');
-      setTimeout(() => { el.remove(); setTimeout(next, 400); }, 450);
+      setTimeout(() => { el.remove(); afterSpeech(() => setTimeout(next, 400)); }, 450);
     }, secs * 1000);
   }
 
   function onWidgetLoad(obj) {
     fd = obj.detail.fieldData || {};
+    apiKey = (obj.detail.channel && obj.detail.channel.apiToken) || '';
     const r = document.documentElement.style;
     if (fd.accent) r.setProperty('--acc', fd.accent);
     if (fd.bgOpacity != null) r.setProperty('--bg', `rgba(8, 10, 8, ${fd.bgOpacity})`);
