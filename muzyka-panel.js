@@ -87,7 +87,7 @@
 
   async function poll() {
     var t = await access();
-    if (!t) { now = null; render(); if (!load().refresh) showLogin('POŁĄCZ SPOTIFY (kliknij przez Interakcję)'); return; }
+    if (!t) { now = null; render(); if (!load().refresh) showLogin('' + (window.obsstudio ? 'Zaloguj Spotify w przeglądarce: snakeiter.github.io/overlay/muzyka.html' : 'POŁĄCZ SPOTIFY') + ''); return; }
     if (!el.root) build();
     try {
       var r = await fetch('https://api.spotify.com/v1/me/player/currently-playing', { headers: { Authorization: 'Bearer ' + t } });
