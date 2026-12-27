@@ -59,6 +59,21 @@
     document.querySelector('.login').onclick = login;
   }
 
+  // Po zalogowaniu w zwykłej przeglądarce: gotowy adres do wklejenia w źródło OBS
+  function showObsLink(ok) {
+    document.documentElement.style.overflow = 'auto';
+    document.body.style.cssText = 'background:#0b0d0b;color:#F2F4EF;font:16px sans-serif;padding:24px;overflow:auto';
+    if (!ok) { document.body.innerHTML = '<p>Logowanie nie wyszło. Odśwież stronę i spróbuj jeszcze raz.</p>'; return; }
+    var url = REDIRECT + (uklad === 'naglowek' ? '?uklad=naglowek' : '') + '#rt=' + encodeURIComponent(load().refresh || '');
+    document.body.innerHTML = '<p style="color:#6BFF8A;font-weight:700">Połączono ze Spotify.</p>' +
+      '<p>Skopiuj ten adres i wklej go jako URL źródła muzyki w OBS:</p>' +
+      '<textarea readonly style="width:100%;height:120px;background:#000;color:#6BFF8A;border:1px solid #6BFF8A;padding:8px">' + url + '</textarea>' +
+      '<p><button id="cp" style="background:#6BFF8A;border:0;padding:10px 16px;font-weight:700;cursor:pointer">KOPIUJ</button></p>' +
+      '<p style="color:#B9BEB5">Nie pokazuj tego adresu na streamie. Po wklejeniu możesz zamknąć tę kartę.</p>';
+    var ta = document.querySelector('textarea');
+    document.getElementById('cp').onclick = function () { ta.select(); try { navigator.clipboard.writeText(url); } catch (e) { document.execCommand('copy'); } this.textContent = 'SKOPIOWANO'; };
+  }
+
   function render() {
     if (!el.root) return;
     var play = now && now.playing;
@@ -102,12 +117,21 @@
 
   async function start() {
     if (!CID) { document.body.innerHTML = '<button class="login">Brak Client ID w muzyka-config.js</button>'; return; }
+    // Token przekazany z przeglądarki w adresie źródła OBS (#rt=...)
+    var h = new URLSearchParams(location.hash.slice(1));
+    if (h.get('rt')) {
+      var s0 = load(); s0.refresh = h.get('rt'); s0.access = null; s0.exp = 0; save(s0);
+      history.replaceState(null, '', REDIRECT + location.search);
+    }
     var code = params.get('code');
     if (code) {
       var ver2 = sessionStorage.getItem('snk-ver') || localStorage.getItem('snk-ver');
-      try { await tokenReq({ grant_type: 'authorization_code', code: code, redirect_uri: REDIRECT, code_verifier: ver2 }); } catch (e) {}
-      history.replaceState(null, '', REDIRECT + (uklad === 'naglowek' ? '?uklad=naglowek' : ''));
+      var ok = true;
+      try { await tokenReq({ grant_type: 'authorization_code', code: code, redirect_uri: REDIRECT, code_verifier: ver2 }); } catch (e) { ok = false; }
+      history.replaceState(null, '', REDIRECT);
+      if (!window.obsstudio) { showObsLink(ok); return; }
     }
+    if (params.get('error')) { showLogin('Spotify odmówił: ' + params.get('error') + ' (kliknij, by spróbować znowu)'); return; }
     if (load().refresh) build();
     poll(); setInterval(poll, 2000);
     setInterval(render, 250);
