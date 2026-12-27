@@ -48,7 +48,7 @@
 
   function build() {
     document.body.innerHTML =
-      '<div class="snk hidden empty ' + uklad + '"><div class="bar"><i></i></div>' +
+      '<div class="snk hidden empty ' + uklad + '"><span class="edge"></span><div class="bar"><i></i></div>' +
       '<div class="line"><span class="note">♪</span><span class="track"></span><span class="artist"></span></div></div>';
     el.root = document.querySelector('.snk'); el.bar = document.querySelector('.bar > i');
     el.track = document.querySelector('.track'); el.artist = document.querySelector('.artist');
